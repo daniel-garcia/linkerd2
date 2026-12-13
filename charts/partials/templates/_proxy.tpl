@@ -58,6 +58,10 @@ env:
 - name: LINKERD2_PROXY_INBOUND_PORTS_REQUIRE_TLS
   value: {{.Values.proxy.requireTLSOnInboundPorts | quote}}
 {{ end -}}
+{{ if .Values.proxy.proxyProtocolV2InboundPorts -}}
+- name: LINKERD2_PROXY_INBOUND_PORTS_PROXY_PROTOCOL_V2
+  value: {{.Values.proxy.proxyProtocolV2InboundPorts | quote}}
+{{ end -}}
 - name: LINKERD2_PROXY_SHUTDOWN_ENDPOINT_ENABLED
   value: {{.Values.proxy.enableShutdownEndpoint | quote}}
 - name: LINKERD2_PROXY_LOG
@@ -168,10 +172,11 @@ env:
 - name: LINKERD2_PROXY_TRACE_COLLECTOR_SVC_NAME
   value: {{ .Values.proxy.tracing.collector.meshIdentity.serviceAccountName }}.{{ .Values.proxy.tracing.collector.meshIdentity.namespace }}.serviceaccount.identity.{{.Release.Namespace}}.{{ $trustDomain }}
 - name: LINKERD2_PROXY_TRACE_EXTRA_ATTRIBUTES
-  value: |
-    {{- range $k, $v := .Values.proxy.tracing.labels }}
-    {{ $k }}={{ $v }}
-    {{- end }}
+  {{- $traceAttrs := list }}
+  {{- range $k, $v := .Values.proxy.tracing.labels }}
+  {{- $traceAttrs = append $traceAttrs (printf "%s=%s\n" $k ($v | toString)) }}
+  {{- end }}
+  value: {{ join "" $traceAttrs | quote }}
 {{ end -}}
 {{/* Configure inbound and outbound parameters, e.g. for HTTP/2 servers. */ -}}
 {{ range $proxyK, $proxyV := (dict "inbound" .Values.proxy.inbound "outbound" .Values.proxy.outbound) -}}
@@ -246,8 +251,8 @@ be used in other contexts.
 {{ if .Values.proxy.experimentalEnv -}}
 {{ toYaml .Values.proxy.experimentalEnv }}
 {{ end -}}
-image: {{.Values.proxy.image.name}}:{{.Values.proxy.image.version | default .Values.linkerdVersion}}
-imagePullPolicy: {{.Values.proxy.image.pullPolicy | default .Values.imagePullPolicy}}
+image: {{ printf "%s:%s" .Values.proxy.image.name (.Values.proxy.image.version | default .Values.linkerdVersion | toString) | quote }}
+imagePullPolicy: {{.Values.proxy.image.pullPolicy | default .Values.imagePullPolicy | quote}}
 livenessProbe:
   httpGet:
     path: /live
